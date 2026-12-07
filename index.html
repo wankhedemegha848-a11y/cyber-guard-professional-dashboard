@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberGuard | Threat Monitoring Dashboard</title>
+    <style>
+        :root {
+            --bg-dark: #0b0f19;
+            --card-bg: #131b2e;
+            --accent: #00f0ff;
+            --danger: #ff3b5c;
+            --warning: #ffb800;
+            --success: #00e676;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-main); padding: 2rem; }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 1rem; margin-bottom: 2rem; }
+        h1 { color: var(--accent); letter-spacing: 1px; font-size: 1.75rem; }
+        .status-badge { background: rgba(0, 230, 118, 0.15); color: var(--success); padding: 0.4rem 0.9rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; border: 1px solid var(--success); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+        .card { background: var(--card-bg); padding: 1.5rem; border-radius: 10px; border: 1px solid #1e293b; }
+        .card h3 { color: var(--text-muted); font-size: 0.9rem; text-transform: uppercase; margin-bottom: 0.5rem; }
+        .card .value { font-size: 2rem; font-weight: bold; }
+        .form-section { background: var(--card-bg); padding: 1.5rem; border-radius: 10px; border: 1px solid #1e293b; margin-bottom: 2rem; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
+        input, select, button { padding: 0.7rem 1rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: var(--text-main); font-size: 0.95rem; }
+        input { flex: 1; min-width: 180px; }
+        button { background: var(--accent); color: #0b0f19; font-weight: bold; cursor: pointer; border: none; transition: opacity 0.2s; }
+        button:hover { opacity: 0.85; }
+        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 10px; overflow: hidden; }
+        th, td { padding: 1rem; text-align: left; border-bottom: 1px solid #1e293b; }
+        th { background: #182238; color: var(--accent); font-size: 0.85rem; text-transform: uppercase; }
+        .sev-High { color: var(--danger); font-weight: bold; }
+        .sev-Medium { color: var(--warning); font-weight: bold; }
+        .sev-Low { color: var(--success); font-weight: bold; }
+        .btn-resolve { background: #1e293b; color: var(--text-main); padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🛡️ CYBERGUARD SOC</h1>
+        <span id="system-status" class="status-badge">System Online</span>
+    </header>
+
+    <div class="grid">
+        <div class="card"><h3>Total Alerts</h3><div class="value" id="total-count">0</div></div>
+        <div class="card"><h3>High Severity</h3><div class="value" style="color: var(--danger);" id="high-count">0</div></div>
+        <div class="card"><h3>Active Threats</h3><div class="value" style="color: var(--warning);" id="active-count">0</div></div>
+        <div class="card"><h3>Resolved</h3><div class="value" style="color: var(--success);" id="resolved-count">0</div></div>
+    </div>
+
+    <div class="form-section">
+        <h3>Log New Security Event</h3>
+        <form id="alert-form" class="form-row">
+            <input type="text" id="source_ip" placeholder="Source IP (e.g., 192.168.1.45)" required>
+            <input type="text" id="threat_type" placeholder="Threat Type (e.g., SSH Brute Force)" required>
+            <select id="severity">
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+            </select>
+            <button type="submit">Report Incident</button>
+        </form>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Source IP</th>
+                <th>Threat Type</th>
+                <th>Severity</th>
+                <th>Status</th>
+                <th>Detected At</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="alerts-table"></tbody>
+    </table>
+
+    <script>
+        const API_BASE = '/api';
+
+        async function fetchAlerts() {
+            try {
+                const res = await fetch(`${API_BASE}/alerts`);
+                const alerts = await res.json();
+                renderDashboard(alerts);
+            } catch (err) {
+                document.getElementById('system-status').textContent = 'API Offline';
+                document.getElementById('system-status').style.color = '#ff3b5c';
+            }
+        }
+
+        function renderDashboard(alerts) {
+            const tbody = document.getElementById('alerts-table');
+            tbody.innerHTML = '';
+            let high = 0, active = 0, resolved = 0;
+
+            alerts.forEach(a => {
+                if (a.severity === 'High') high++;
+                if (a.status === 'Active') active++;
+                else resolved++;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>#${a.id}</td>
+                    <td><code>${a.source_ip}</code></td>
+                    <td>${a.threat_type}</td>
+                    <td class="sev-${a.severity}">${a.severity}</td>
+                    <td>${a.status}</td>
+                    <td>${new Date(a.created_at).toLocaleString()}</td>
+                    <td>
+                        ${a.status === 'Active' ? `<button class="btn-resolve" onclick="resolveAlert(${a.id})">Mitigate</button>` : '✔ Mitigated'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('total-count').textContent = alerts.length;
+            document.getElementById('high-count').textContent = high;
+            document.getElementById('active-count').textContent = active;
+            document.getElementById('resolved-count').textContent = resolved;
+        }
+
+        document.getElementById('alert-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                source_ip: document.getElementById('source_ip').value,
+                threat_type: document.getElementById('threat_type').value,
+                severity: document.getElementById('severity').value
+            };
+            await fetch(`${API_BASE}/alerts`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            e.target.reset();
+            fetchAlerts();
+        });
+
+        async function resolveAlert(id) {
+            await fetch(`${API_BASE}/alerts/${id}/resolve`, { method: 'PATCH' });
+            fetchAlerts();
+        }
+
+        fetchAlerts();
+    </script>
+</body>
+</html>
